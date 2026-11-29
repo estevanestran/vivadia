@@ -57,6 +57,20 @@
   const icon = (name, size = 24) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.info}</svg>`;
   const marca = `<svg aria-hidden="true" width="36" height="36" viewBox="0 0 64 64"><path d="M12 38c5-10 11-14 20-14s15 4 20 14" fill="none" stroke="#fbd9a1" stroke-width="5" stroke-linecap="round"/><path d="M11 46h42" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="15" r="6" fill="#fbd9a1"/></svg>`;
 
+  function escaparHTML(valor) {
+  const entidades = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+
+  return String(valor).replace(
+    /[&<>"']/g,
+    caractere => entidades[caractere]
+  );
+}
   function chaveData(data) { return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`; }
   function deChave(chave) { const [a, m, d] = chave.split('-').map(Number); return new Date(a, m - 1, d); }
   function mudaDia(chave, dias) { const data = deChave(chave); data.setDate(data.getDate() + dias); return chaveData(data); }
@@ -75,6 +89,42 @@
     };
   }
   let dados = carregar();
+
+  // Recupera os medicamentos cadastrados pelo usuário
+if (!Array.isArray(dados.medicamentosExtras)) {
+  dados.medicamentosExtras = [];
+}
+
+for (const m of dados.medicamentosExtras) {
+  if (
+    m &&
+    typeof m.id === 'string' &&
+    typeof m.nome === 'string' &&
+    typeof m.dose === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(m.hora)
+  ) {
+    MEDICAMENTOS.push(m);
+  }
+}
+
+// Organiza os medicamentos por horário
+MEDICAMENTOS.sort((a, b) => a.hora.localeCompare(b.hora));
+
+// Recupera os horários personalizados das refeições
+if (
+  !dados.horariosRefeicoes ||
+  typeof dados.horariosRefeicoes !== 'object'
+) {
+  dados.horariosRefeicoes = {};
+}
+
+REFEICOES.forEach(refeicao => {
+  const hora = dados.horariosRefeicoes[refeicao.id];
+
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(hora || '')) {
+    refeicao.hora = hora;
+  }
+});
   let dataSelecionada = HOJE;
   let mesCalendario = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let modal = null;
@@ -155,16 +205,31 @@
       <button class="area-card area-move" data-nav="exercicios">${icon('move', 32)}<div class="area-bottom"><span><span class="area-name">Exercícios físicos</span><span class="area-note">Movimente o corpo</span></span></div></button>
       <button class="area-card area-mind" data-nav="mente">${icon('brain', 32)}<div class="area-bottom"><span><span class="area-name">Atividades da mente</span><span class="area-note">Memória, atenção e mais</span></span></div></button>
     </div></section>
-    <section class="overview-grid" aria-label="Resumo do dia"><div class="panel"><p class="eyebrow">${proxima ? 'Próximo cuidado na rotina' : 'Rotina acompanhada'}</p><div class="next-text">${proxima ? proxima.nome : 'Tudo registrado por enquanto'}</div><p class="meta">${proxima ? `${proxima.tipo} • Horário previsto: ${proxima.hora}` : 'Você pode conferir suas áreas novamente quando quiser.'}</p>${proxima ? `<button class="text-button" data-nav="${proxima.area}">Ver ${proxima.tipo.toLowerCase()} ${icon('arrow', 18)}</button>` : ''}</div>
+    <section class="overview-grid" aria-label="Resumo do dia"><div class="panel"><p class="eyebrow">${proxima ? 'Próximo cuidado na rotina' : 'Rotina acompanhada'}</p><div class="next-text">${proxima ? escaparHTML(proxima.nome) : 'Tudo registrado por enquanto'}</div><p class="meta">${proxima ? `${proxima.tipo} • Horário previsto: ${proxima.hora}` : 'Você pode conferir suas áreas novamente quando quiser.'}</p>${proxima ? `<button class="text-button" data-nav="${proxima.area}">Ver ${proxima.tipo.toLowerCase()} ${icon('arrow', 18)}</button>` : ''}</div>
     <div class="panel"><p class="eyebrow">Medicamentos do dia</p><div class="next-text">${feitos} de ${MEDICAMENTOS.length} registrados</div><div class="progress-track" aria-label="${feitos} de ${MEDICAMENTOS.length} medicamentos registrados"><div class="progress-fill" style="width:${Math.round(feitos/MEDICAMENTOS.length*100)}%"></div></div><div class="progress-copy">${feitos === MEDICAMENTOS.length ? 'Todos os registros concluídos.' : 'Continue no seu ritmo.'}</div></div></section>${rodapeInfo()}`;
   }
   function medicamentos() {
     const d = registroDia();
     return `${pageHead('Rotina de cuidado','Seus medicamentos','Confira o horário, a quantidade e o registro de cada remédio.', 'pill', 'meds')}${dataPequena()}${faixaData()}
-    <div class="notice">${icon('info', 24)}<div>Estes medicamentos são <strong>exemplos para demonstração</strong>, não uma prescrição. Use apenas orientações de profissionais de saúde para sua rotina real.</div></div>
+    <div class="notice">${icon('info', 24)}<div>Estes medicamentos são <strong>exemplos para demonstração</strong>, não uma prescrição. Use apenas orientações de profissionais de saúde para sua rotina real.</div></div> <div class="manage-actions">
+  <button
+    class="primary-button"
+    data-action="novo-medicamento"
+    ${!podeEditar() ? 'disabled' : ''}
+  >
+    ${icon('plus', 20)}
+    Adicionar medicamento
+  </button>
+</div>
     <section class="timeline" aria-label="Lista de medicamentos">${MEDICAMENTOS.map(m => {
       const hora = d.remedios[m.id];
-      return `<article class="entry"><div class="entry-time">${m.hora}</div><div class="entry-description"><h3>${m.nome}</h3><p class="meta">${m.dose}</p><p class="meta">${m.detalhe}</p></div><div class="entry-side">${estadoItem(hora)}<button class="primary-button ${hora ? 'outline-button' : ''} action-button" data-action="remedio" data-id="${m.id}" ${!podeEditar() ? 'disabled title="Só é possível registrar medicamentos de hoje"' : ''}>${hora ? 'Rever registro' : 'Tomei'}</button></div></article>`;
+      return `<article class="entry">
+  <div class="entry-time">${m.hora}</div>
+  <div class="entry-description">
+    <h3>${escaparHTML(m.nome)}</h3>
+    <p class="meta">${escaparHTML(m.dose)}</p>
+    <p class="meta">${escaparHTML(m.detalhe || '')}</p>
+  </div><div class="entry-side">${estadoItem(hora)}<button class="primary-button ${hora ? 'outline-button' : ''} action-button" data-action="remedio" data-id="${m.id}" ${!podeEditar() ? 'disabled title="Só é possível registrar medicamentos de hoje"' : ''}>${hora ? 'Rever registro' : 'Tomei'}</button></div></article>`;
     }).join('')}</section><p class="hint-note">Se você tocar em “Rever registro”, será necessário confirmar antes de apagar o horário registrado.</p>${rodapeInfo()}`;
   }
   function alimentacao() {
@@ -174,7 +239,20 @@
     <section class="section-block section-first"><h2>Água ao longo do dia</h2><div class="water-layout"><div class="water-meter"><p class="eyebrow">Copos registrados</p><div class="water-count">${copos} <span>de 6 copos de exemplo</span></div><div class="cups" role="img" aria-label="${Math.min(copos,6)} de 6 copos preenchidos">${Array.from({length:6}, (_,i) => `<div class="cup ${i<copos?'filled':''}"></div>`).join('')}</div><div class="water-actions"><button class="primary-button" data-action="agua-adicionar" ${!podeEditar() ? 'disabled' : ''}>${icon('plus', 20)} Registrar 1 copo</button><button class="text-button" data-action="agua-retirar" ${!podeEditar() || copos === 0 ? 'disabled' : ''}>Desfazer último copo</button></div></div><aside class="water-tip"><h3>Um copo de cada vez</h3><p>O contador registra copos informados por você. A meta de 6 copos é apenas ilustrativa.</p><p class="meta">Siga a quantidade de água recomendada para você por um profissional de saúde.</p></aside></div></section>
     <section class="section-block"><div class="section-intro"><h2>Refeições planejadas</h2><p>Confira o que já foi feito.</p></div><div class="timeline">${REFEICOES.map(r => {
       const feito = d.refeicoes[r.id];
-      return `<article class="entry"><div class="entry-time">${r.hora}</div><div class="entry-description"><h3>${r.nome}</h3><p class="meta">${r.detalhe}</p></div><div class="entry-side">${estadoItem(feito)}<button class="primary-button ${feito ? 'outline-button' : ''} action-button" data-action="refeicao" data-id="${r.id}" ${!podeEditar()?'disabled':''}>${feito ? 'Rever registro' : 'Já fiz a refeição'}</button></div></article>`;
+      return `<article class="entry"><div class="entry-time">${r.hora}</div><div class="entry-description">
+  <h3>${r.nome}</h3>
+  <p class="meta">${r.detalhe}</p>
+
+  <button
+    class="soft-button meal-edit"
+    data-action="editar-refeicao"
+    data-id="${r.id}"
+    ${!podeEditar() ? 'disabled' : ''}
+  >
+    ${icon('clock', 18)}
+    Editar horário
+  </button>
+</div><div class="entry-side">${estadoItem(feito)}<button class="primary-button ${feito ? 'outline-button' : ''} action-button" data-action="refeicao" data-id="${r.id}" ${!podeEditar()?'disabled':''}>${feito ? 'Rever registro' : 'Já fiz a refeição'}</button></div></article>`;
     }).join('')}</div></section>${rodapeInfo()}`;
   }
   function exercicios() {
@@ -275,13 +353,146 @@
     calendario: { titulo:'Ajuda: calendário', passos:['Use “Anterior” e “Próximo” para mudar o mês.','Toque no número do dia que deseja consultar.','O aplicativo voltará ao início mostrando a data escolhida.'] }
   };
   function ajudaDaRota() { const r=rotaAtual(); return AJUDAS[r] || AJUDAS[r.split('/')[0]] || AJUDAS.inicio; }
-  function mostrarModal(detalhes) { modal=detalhes; desenhar(); document.querySelector('.dialog [data-modal-close], .dialog [data-modal-ok]')?.focus(); }
+  function mostrarModal(detalhes) {
+  modal = detalhes;
+  desenhar();
+
+  document.querySelector(
+    '.dialog input, .dialog [data-modal-close], .dialog [data-modal-ok]'
+  )?.focus();
+}
   function confirmar(titulo, mensagem, executar, textoBotao='Confirmar alteração') { mostrarModal({ titulo, mensagem, executar, textoBotao }); }
   function dialogoHTML() {
     if (!modal) return '';
+    if (modal.tipo === 'novo-medicamento') {
+  return `
+    <div class="dialog-backdrop" data-backdrop="true">
+      <section
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-dialogo"
+      >
+        <h2 id="titulo-dialogo">Cadastrar medicamento</h2>
+
+        <p>Informe os dados do medicamento da sua rotina.</p>
+
+        <form data-form="novo-medicamento">
+
+          <label class="form-field">
+            Nome do medicamento
+            <input
+              name="nome"
+              type="text"
+              maxlength="80"
+              required
+              placeholder="Ex.: Medicamento da manhã"
+            >
+          </label>
+
+          <label class="form-field">
+            Dosagem
+            <input
+              name="dose"
+              type="text"
+              maxlength="80"
+              required
+              placeholder="Ex.: 1 comprimido de 50 mg"
+            >
+          </label>
+
+          <label class="form-field">
+            Horário
+            <input
+              name="hora"
+              type="time"
+              required
+            >
+          </label>
+
+          <label class="form-field">
+            Observação (opcional)
+            <input
+              name="detalhe"
+              type="text"
+              maxlength="120"
+              placeholder="Ex.: Depois do café da manhã"
+            >
+          </label>
+
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="soft-button"
+              data-modal-close="true"
+            >
+              Cancelar
+            </button>
+
+            <button type="submit" class="primary-button">
+              Salvar medicamento
+            </button>
+          </div>
+
+        </form>
+      </section>
+    </div>
+  `;
+}
+if (modal.tipo === 'editar-refeicao') {
+  const refeicao = REFEICOES.find(r => r.id === modal.id);
+
+  if (!refeicao) return '';
+
+  return `
+    <div class="dialog-backdrop" data-backdrop="true">
+      <section
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-dialogo"
+      >
+        <h2 id="titulo-dialogo">Alterar horário</h2>
+
+        <p>${refeicao.nome}</p>
+
+        <form
+          data-form="editar-refeicao"
+          data-id="${refeicao.id}"
+        >
+
+          <label class="form-field">
+            Novo horário
+            <input
+              name="hora"
+              type="time"
+              value="${refeicao.hora}"
+              required
+            >
+          </label>
+
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="soft-button"
+              data-modal-close="true"
+            >
+              Cancelar
+            </button>
+
+            <button type="submit" class="primary-button">
+              Salvar horário
+            </button>
+          </div>
+
+        </form>
+      </section>
+    </div>
+  `;
+}
     return `<div class="dialog-backdrop" data-backdrop="true"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo" aria-describedby="descricao-dialogo"><h2 id="titulo-dialogo">${modal.titulo}</h2><div id="descricao-dialogo">${modal.passos ? `<ol>${modal.passos.map(p => `<li>${p}</li>`).join('')}</ol>` : `<p>${modal.mensagem}</p>`}</div><div class="dialog-actions">${modal.executar ? '<button class="soft-button" data-modal-close="true">Cancelar</button><button class="primary-button" data-modal-ok="true">'+(modal.textoBotao||'Confirmar')+'</button>' : '<button class="primary-button" data-modal-close="true">Entendi</button>'}</div></section></div>`;
   }
-  function avisoBreve(texto) { aviso = texto; if (avisoTimer) clearTimeout(avisoTimer); desenhar(); avisoTimer=setTimeout(()=>{ aviso=''; document.querySelector('.toast')?.remove(); },4400); }
+  function avisoBreve(texto) { aviso = escaparHTML(texto); if (avisoTimer) clearTimeout(avisoTimer); desenhar(); avisoTimer=setTimeout(()=>{ aviso=''; document.querySelector('.toast')?.remove(); },4400); }
   function desenhar() {
     const alvo = document.querySelector('#aplicativo');
     if (!alvo) return;
@@ -295,7 +506,7 @@
   function revisar(tipo, id, nome) {
     const hora = registroDia()[tipo][id];
     if (!hora) return;
-    confirmar('Deseja apagar este registro?', `“${nome}” foi registrado às ${hora}. Se você apagar o registro, ele voltará a aparecer como pendente.`, () => {
+    confirmar('Deseja apagar este registro?', `“${escaparHTML(nome)}” foi registrado às ${hora}. Se você apagar o registro, ele voltará a aparecer como pendente.`, () => {
       delete garantirDia()[tipo][id]; salvar(); avisoBreve('Registro apagado. Você pode registrá-lo novamente.');
     }, 'Sim, apagar registro');
   }
@@ -340,6 +551,25 @@
       case 'calendario-dia': dataSelecionada=id; ir('inicio'); break;
       case 'mes-anterior': mesCalendario.setMonth(mesCalendario.getMonth()-1); desenhar(); break;
       case 'mes-proximo': mesCalendario.setMonth(mesCalendario.getMonth()+1); desenhar(); break;
+      case 'novo-medicamento':
+  if (!podeEditar()) return;
+
+  mostrarModal({
+    tipo: 'novo-medicamento'
+  });
+  break;
+
+case 'editar-refeicao':
+  if (
+    !podeEditar() ||
+    !REFEICOES.some(r => r.id === id)
+  ) return;
+
+  mostrarModal({
+    tipo: 'editar-refeicao',
+    id
+  });
+  break;
       case 'remedio': {
         if (!podeEditar()) return;
         const m = MEDICAMENTOS.find(item=>item.id===id);
@@ -390,6 +620,75 @@
       case 'resposta-reiniciar': respostaJogo=''; desenhar(); break;
     }
   });
+  document.addEventListener('submit', e => {
+  const formulario = e.target.closest('form[data-form]');
+
+  if (!formulario) return;
+
+  e.preventDefault();
+
+  if (!podeEditar()) return;
+
+  const valores = new FormData(formulario);
+  const hora = String(valores.get('hora') || '');
+
+  // Valida o formato do horário
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return;
+
+  // CADASTRO DE MEDICAMENTO
+  if (formulario.dataset.form === 'novo-medicamento') {
+    const nome = String(valores.get('nome') || '').trim();
+    const dose = String(valores.get('dose') || '').trim();
+    const detalhe = String(valores.get('detalhe') || '').trim();
+
+    if (
+      !nome ||
+      !dose ||
+      nome.length > 80 ||
+      dose.length > 80 ||
+      detalhe.length > 120
+    ) return;
+
+    const novo = {
+      id: `personalizado-${Date.now()}`,
+      nome,
+      dose,
+      hora,
+      detalhe: detalhe || 'Sem observações'
+    };
+
+    dados.medicamentosExtras.push(novo);
+    MEDICAMENTOS.push(novo);
+
+    MEDICAMENTOS.sort((a, b) =>
+      a.hora.localeCompare(b.hora)
+    );
+
+    modal = null;
+    salvar();
+
+    avisoBreve('Medicamento cadastrado com sucesso.');
+  }
+
+  // EDIÇÃO DE HORÁRIO DA REFEIÇÃO
+  if (formulario.dataset.form === 'editar-refeicao') {
+    const refeicao = REFEICOES.find(
+      r => r.id === formulario.dataset.id
+    );
+
+    if (!refeicao) return;
+
+    refeicao.hora = hora;
+    dados.horariosRefeicoes[refeicao.id] = hora;
+
+    modal = null;
+    salvar();
+
+    avisoBreve(
+      `Horário de ${refeicao.nome} atualizado para ${hora}.`
+    );
+  }
+});
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && modal) { modal=null; desenhar(); }
     if (e.key === 'Tab' && modal) {
