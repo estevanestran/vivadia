@@ -30,6 +30,7 @@
   ];
 
   const ICONS = {
+    trash: '<path d="M3 6h18M8 6V4h8v2M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
     home: '<path d="m3 11 9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/>',
     pill: '<path d="M10.5 21a6 6 0 0 1-8.5-8.5l10.5-10.5a6 6 0 0 1 8.5 8.5z"/><path d="m8 6 10 10"/>',
     food: '<path d="M4 2v8a4 4 0 0 0 8 0V2M8 2v20M20 2c-5 4-5 11 0 13v7"/>',
@@ -104,6 +105,17 @@ for (const m of dados.medicamentosExtras) {
     /^([01]\d|2[0-3]):[0-5]\d$/.test(m.hora)
   ) {
     MEDICAMENTOS.push(m);
+  }
+}
+// Recupera os medicamentos excluídos anteriormente
+if (!Array.isArray(dados.medicamentosExcluidos)) {
+  dados.medicamentosExcluidos = [];
+}
+
+// Remove da lista os medicamentos já excluídos
+for (let i = MEDICAMENTOS.length - 1; i >= 0; i--) {
+  if (dados.medicamentosExcluidos.includes(MEDICAMENTOS[i].id)) {
+    MEDICAMENTOS.splice(i, 1);
   }
 }
 
@@ -206,7 +218,7 @@ REFEICOES.forEach(refeicao => {
       <button class="area-card area-mind" data-nav="mente">${icon('brain', 32)}<div class="area-bottom"><span><span class="area-name">Atividades da mente</span><span class="area-note">Memória, atenção e mais</span></span></div></button>
     </div></section>
     <section class="overview-grid" aria-label="Resumo do dia"><div class="panel"><p class="eyebrow">${proxima ? 'Próximo cuidado na rotina' : 'Rotina acompanhada'}</p><div class="next-text">${proxima ? escaparHTML(proxima.nome) : 'Tudo registrado por enquanto'}</div><p class="meta">${proxima ? `${proxima.tipo} • Horário previsto: ${proxima.hora}` : 'Você pode conferir suas áreas novamente quando quiser.'}</p>${proxima ? `<button class="text-button" data-nav="${proxima.area}">Ver ${proxima.tipo.toLowerCase()} ${icon('arrow', 18)}</button>` : ''}</div>
-    <div class="panel"><p class="eyebrow">Medicamentos do dia</p><div class="next-text">${feitos} de ${MEDICAMENTOS.length} registrados</div><div class="progress-track" aria-label="${feitos} de ${MEDICAMENTOS.length} medicamentos registrados"><div class="progress-fill" style="width:${Math.round(feitos/MEDICAMENTOS.length*100)}%"></div></div><div class="progress-copy">${feitos === MEDICAMENTOS.length ? 'Todos os registros concluídos.' : 'Continue no seu ritmo.'}</div></div></section>${rodapeInfo()}`;
+    <div class="panel"><p class="eyebrow">Medicamentos do dia</p><div class="next-text">${feitos} de ${MEDICAMENTOS.length} registrados</div><div class="progress-track" aria-label="${feitos} de ${MEDICAMENTOS.length} medicamentos registrados"><div class="progress-fill" style="width:${Math.round(feitos / Math.max(1, MEDICAMENTOS.length) * 100)}%"></div></div><div class="progress-copy">${feitos === MEDICAMENTOS.length ? 'Todos os registros concluídos.' : 'Continue no seu ritmo.'}</div></div></section>${rodapeInfo()}`;
   }
   function medicamentos() {
     const d = registroDia();
@@ -229,8 +241,24 @@ REFEICOES.forEach(refeicao => {
     <h3>${escaparHTML(m.nome)}</h3>
     <p class="meta">${escaparHTML(m.dose)}</p>
     <p class="meta">${escaparHTML(m.detalhe || '')}</p>
-  </div><div class="entry-side">${estadoItem(hora)}<button class="primary-button ${hora ? 'outline-button' : ''} action-button" data-action="remedio" data-id="${m.id}" ${!podeEditar() ? 'disabled title="Só é possível registrar medicamentos de hoje"' : ''}>${hora ? 'Rever registro' : 'Tomei'}</button></div></article>`;
-    }).join('')}</section><p class="hint-note">Se você tocar em “Rever registro”, será necessário confirmar antes de apagar o horário registrado.</p>${rodapeInfo()}`;
+  </div><div class="entry-side">${estadoItem(hora)}<button class="primary-button ${hora ? 'outline-button' : ''} action-button" data-action="remedio" data-id="${m.id}" ${!podeEditar() ? 'disabled title="Só é possível registrar medicamentos de hoje"' : ''}>${hora ? 'Rever registro' : 'Tomei'}</button><button
+  class="soft-button delete-med-button"
+  data-action="excluir-medicamento"
+  data-id="${m.id}"
+  ${!podeEditar() ? 'disabled' : ''}
+>
+  ${icon('trash', 18)}
+  Excluir medicamento
+</button></div></article>`;
+    }).join('')}</section>
+
+${MEDICAMENTOS.length === 0 ? `
+  <div class="empty-note">
+    Nenhum medicamento cadastrado.
+    Utilize o botão "Cadastrar medicamento"
+    para adicionar um novo.
+  </div>
+` : ''}<p class="hint-note">Se você tocar em “Rever registro”, será necessário confirmar antes de apagar o horário registrado.</p>${rodapeInfo()}`;
   }
   function alimentacao() {
     const d = registroDia();
@@ -551,6 +579,57 @@ if (modal.tipo === 'editar-refeicao') {
       case 'calendario-dia': dataSelecionada=id; ir('inicio'); break;
       case 'mes-anterior': mesCalendario.setMonth(mesCalendario.getMonth()-1); desenhar(); break;
       case 'mes-proximo': mesCalendario.setMonth(mesCalendario.getMonth()+1); desenhar(); break;
+      case 'excluir-medicamento': {
+  if (!podeEditar()) return;
+
+  const medicamento = MEDICAMENTOS.find(
+    item => item.id === id
+  );
+
+  if (!medicamento) return;
+
+  confirmar(
+    'Excluir medicamento?',
+    `O medicamento “${escaparHTML(medicamento.nome)}” será removido da sua lista. Os registros anteriores desse medicamento também serão apagados. Essa ação não pode ser desfeita.`,
+    () => {
+      // Remove o medicamento da lista exibida
+      const indice = MEDICAMENTOS.findIndex(
+        item => item.id === id
+      );
+
+      if (indice === -1) return;
+
+      MEDICAMENTOS.splice(indice, 1);
+
+      // Remove dos medicamentos personalizados
+      dados.medicamentosExtras =
+        dados.medicamentosExtras.filter(
+          item => item.id !== id
+        );
+
+      // Registra a exclusão para não reaparecer ao recarregar
+      if (!dados.medicamentosExcluidos.includes(id)) {
+        dados.medicamentosExcluidos.push(id);
+      }
+
+      // Apaga os registros anteriores do medicamento
+      Object.values(dados.registros).forEach(dia => {
+        if (dia.remedios) {
+          delete dia.remedios[id];
+        }
+      });
+
+      // Salva as alterações
+      salvar();
+
+      // Atualiza a tela e apresenta o feedback
+      avisoBreve('Medicamento excluído com sucesso.');
+    },
+    'Sim, excluir medicamento'
+  );
+
+  break;
+}
       case 'novo-medicamento':
   if (!podeEditar()) return;
 
