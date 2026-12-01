@@ -327,3 +327,24 @@ p { margin-bottom: 13px; }
         padding: 22px;
     }
 }
+
+/* Botão de exclusão de medicamentos */
+.delete-med-button {
+    color: #a12828;
+    border: 2px solid #a12828;
+    background-color: #fff;
+    min-height: 48px;
+    font-weight: 700;
+}
+
+.delete-med-button:hover:not(:disabled) {
+    background-color: #fff0f0;
+    border-color: #8b1e1e;
+}
+
+/* Ajuste para celulares */
+@media (max-width: 740px) {
+    .entry-side .delete-med-button {
+        width: 100%;
+    }
+}
